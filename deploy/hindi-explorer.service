@@ -1,0 +1,15 @@
+[Unit]
+Description=Hindi Word Order Explorer
+After=network.target
+
+[Service]
+User=ec2-user
+WorkingDirectory=/home/ec2-user/hindi-word-order-explorer
+ExecStart=/home/ec2-user/hindi-word-order-explorer/venv/bin/python server.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

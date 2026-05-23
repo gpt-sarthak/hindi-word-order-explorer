@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+models/
+*.pt
+*.pkl
+*.conllu
+stanza_resources/
