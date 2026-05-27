@@ -1,7 +1,7 @@
 """
 server.py
 
-Flask API server for the Hindi Word Order Explorer.
+FastAPI server for the Hindi Word Order Explorer.
 
 Accepts a Hindi sentence, parses it with Stanza (UD Hindi model),
 generates word-order variants, and scores each with:
@@ -11,7 +11,7 @@ generates word-order variants, and scores each with:
   - PCFG surprisal (chunk-based)
 
 Run:
-    python server.py
+    uvicorn server:app --host 0.0.0.0 --port 5001
 
 Then open:
     http://localhost:5001
@@ -24,13 +24,17 @@ First run will also download the Stanza Hindi model (~500 MB) automatically.
 
 import os
 import sys
-import math
+import asyncio
 
 import torch
 import stanza
-from flask import Flask, request, jsonify, send_from_directory
-from flask_cors import CORS
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from indic_transliteration import sanscript
+import uvicorn
 
 # ── Paths ─────────────────────────────────────────────────────
 ROOT       = os.path.dirname(os.path.abspath(__file__))
@@ -185,7 +189,7 @@ def score_pcfg(sentence_text):
         return None
 
 
-def _analyze_sentence(sentence_text):
+def _analyze_sentence(sentence_text, max_variants=20):
     sentence_text = sentence_text.strip()
     if not sentence_text:
         return {"error": "Please provide a Hindi sentence."}, 400
@@ -234,7 +238,7 @@ def _analyze_sentence(sentence_text):
             "parsed": [{"word": t["word"], "upos": t["upos"], "deprel": t["deprel"], "head": t["head"]} for t in tokens],
         }, 422
 
-    variants_raw = generate_variants_subtrees(tokens, max_variants=20)
+    variants_raw = generate_variants_subtrees(tokens, max_variants=max_variants)
     if not variants_raw:
         return {"error": "No variants could be generated for this sentence."}, 422
 
@@ -297,41 +301,7 @@ def _analyze_sentence(sentence_text):
     }, 200
 
 
-# ── Flask app ─────────────────────────────────────────────────
-app = Flask(__name__, static_folder=None)
-CORS(app)
-
-
-@app.route("/transliterate")
-def transliterate():
-    text = request.args.get("q", "").strip().lower()
-    if not text:
-        return jsonify({"result": ""})
-    hindi = sanscript.transliterate(text, sanscript.ITRANS, sanscript.DEVANAGARI)
-    hindi = hindi.replace("् ", " ").replace("्।", "।").rstrip("्")
-    return jsonify({"result": hindi})
-
-
-@app.route("/")
-def index():
-    return send_from_directory(STATIC_DIR, "index.html")
-
-
-@app.route("/analyze", methods=["POST"])
-def analyze():
-    data = request.get_json(force=True)
-    sentence_text = (data.get("sentence") or "").strip()
-    result, status = _analyze_sentence(sentence_text)
-    return jsonify(result), status
-
-
-@app.route("/batch", methods=["POST"])
-def batch():
-    data = request.get_json(force=True)
-    sentences = data.get("sentences") or []
-    if not isinstance(sentences, list):
-        return jsonify({"error": "sentences must be a list"}), 400
-
+def _process_batch(sentences):
     out = []
     for sent_text in sentences:
         sent_text = (sent_text or "").strip()
@@ -358,13 +328,70 @@ def batch():
             "min_pcfg":    min((v["pcfg"]    for v in vs if v["pcfg"] is not None), default=None),
             "error":       None,
         })
-    return jsonify(out), 200
+    return out
+
+
+# ── Request models ────────────────────────────────────────────
+
+class AnalyzeRequest(BaseModel):
+    sentence: str = ""
+    context: str = ""
+    max_variants: int = 20
+
+class BatchRequest(BaseModel):
+    sentences: list[str] = []
+
+
+# ── FastAPI app ───────────────────────────────────────────────
+
+app = FastAPI(title="Hindi Word Order Explorer")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/transliterate")
+async def transliterate(q: str = ""):
+    text = q.strip().lower()
+    if not text:
+        return {"result": ""}
+    hindi = sanscript.transliterate(text, sanscript.ITRANS, sanscript.DEVANAGARI)
+    hindi = hindi.replace("् ", " ").replace("्।", "।").rstrip("्")
+    return {"result": hindi}
+
+
+@app.post("/analyze")
+async def analyze(req: AnalyzeRequest):
+    loop = asyncio.get_running_loop()
+    result, status = await loop.run_in_executor(
+        None, _analyze_sentence, req.sentence, req.max_variants
+    )
+    return JSONResponse(content=result, status_code=status)
+
+
+@app.post("/batch")
+async def batch(req: BatchRequest):
+    if not isinstance(req.sentences, list):
+        return JSONResponse(content={"error": "sentences must be a list"}, status_code=400)
+    loop = asyncio.get_running_loop()
+    out = await loop.run_in_executor(None, _process_batch, req.sentences)
+    return JSONResponse(content=out, status_code=200)
+
+
+# Mount static files last so API routes take priority
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
 
 
 # ── Entry point ───────────────────────────────────────────────
+
 if __name__ == "__main__":
     print("\n" + "=" * 60)
     print("  Hindi Word Order Explorer")
     print("  Open: http://localhost:5001")
+    print("  API docs: http://localhost:5001/docs")
     print("=" * 60 + "\n")
-    app.run(host="0.0.0.0", port=5001, debug=False)
+    uvicorn.run("server:app", host="0.0.0.0", port=5001, reload=False)

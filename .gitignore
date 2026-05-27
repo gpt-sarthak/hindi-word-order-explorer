@@ -8,3 +8,5 @@ models/
 *.pkl
 *.conllu
 stanza_resources/
+choices/
+CLAUDE.md
