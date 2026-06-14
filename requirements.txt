@@ -1,5 +1,6 @@
 fastapi>=0.111
 uvicorn[standard]>=0.29
+python-multipart>=0.0.9
 stanza>=1.7
 torch>=2.0
 indic-transliteration>=2.3

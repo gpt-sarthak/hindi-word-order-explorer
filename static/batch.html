@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Batch Upload — Hindi Word Order Explorer</title>
+<style>
+  :root {
+    --bg: #faf9f5; --surface: #fff; --border: #e8e4d9;
+    --text: #1a1814; --muted: #7a7264; --accent: #b5682a;
+    --accent2: #3d6b4f; --warn: #c0392b; --radius: 10px;
+    --font: 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── Nav ── */
+  nav { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 32px; display: flex; align-items: center; gap: 8px; height: 52px; }
+  .nav-brand { font-weight: 700; font-size: 15px; color: var(--text); text-decoration: none; margin-right: 16px; }
+  .nav-link { color: var(--muted); text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; }
+  .nav-link:hover { background: var(--bg); color: var(--text); }
+  .nav-link.active { background: var(--bg); color: var(--accent); font-weight: 600; }
+
+  /* ── Layout ── */
+  main { max-width: 780px; margin: 40px auto; padding: 0 24px; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 32px; }
+
+  /* ── Upload zone ── */
+  .upload-zone {
+    border: 2px dashed var(--border); border-radius: var(--radius);
+    background: var(--surface); padding: 48px 32px;
+    text-align: center; cursor: pointer; transition: all .15s;
+  }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: #fdf6f0; }
+  .upload-zone .icon { font-size: 36px; margin-bottom: 12px; color: var(--muted); }
+  .upload-zone p { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .upload-zone strong { color: var(--accent); }
+  #fileInput { display: none; }
+
+  /* ── File info ── */
+  .file-info { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; margin-top: 12px; display: none; align-items: center; gap: 12px; }
+  .file-info.visible { display: flex; }
+  .file-info .fname { font-weight: 600; font-size: 14px; }
+  .file-info .fmeta { color: var(--muted); font-size: 13px; }
+  .file-info .remove { margin-left: auto; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; }
+  .file-info .remove:hover { color: var(--warn); }
+
+  /* ── Options ── */
+  .options { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-top: 12px; }
+  .options h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; }
+  .opt-row { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+  .opt-row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .opt-row .val { min-width: 24px; font-weight: 600; color: var(--text); }
+
+  /* ── Submit ── */
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; transition: all .15s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+  .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { background: var(--bg); }
+  .btn-green { background: var(--accent2); color: #fff; }
+  .btn-green:hover { filter: brightness(1.1); }
+  #submitBtn { margin-top: 16px; }
+
+  /* ── Progress ── */
+  #progressSection { display: none; margin-top: 28px; }
+  #progressSection.visible { display: block; }
+  .prog-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; }
+  .prog-step { font-size: 14px; color: var(--muted); margin-bottom: 10px; min-height: 20px; }
+  .prog-bar-wrap { background: #f0ede6; border-radius: 6px; height: 8px; overflow: hidden; }
+  .prog-bar { height: 100%; border-radius: 6px; background: var(--accent); transition: width .2s; width: 0%; }
+  .prog-counts { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .step-badges { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .step-badge { font-size: 12px; padding: 3px 10px; border-radius: 20px; background: #f0ede6; color: var(--muted); }
+  .step-badge.active { background: #fdf6f0; color: var(--accent); font-weight: 600; }
+  .step-badge.done { background: #e8f5ee; color: var(--accent2); font-weight: 600; }
+
+  /* ── Results ── */
+  #resultsSection { display: none; margin-top: 28px; }
+  #resultsSection.visible { display: block; }
+  .result-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; }
+  .result-card h2 { font-size: 16px; margin-bottom: 4px; }
+  .result-stats { display: flex; gap: 20px; margin: 14px 0; flex-wrap: wrap; }
+  .stat { text-align: center; }
+  .stat .n { font-size: 28px; font-weight: 700; }
+  .stat .lbl { font-size: 12px; color: var(--muted); }
+  .stat .n.green { color: var(--accent2); }
+  .stat .n.red { color: var(--warn); }
+  .divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+  .download-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+  .dl-btn { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: var(--bg); transition: all .15s; text-decoration: none; color: var(--text); }
+  .dl-btn:hover { border-color: var(--accent); background: #fdf6f0; }
+  .dl-btn .dl-icon { font-size: 20px; }
+  .dl-btn .dl-info .dl-name { font-size: 13px; font-weight: 600; }
+  .dl-btn .dl-info .dl-desc { font-size: 12px; color: var(--muted); }
+  .corpus-btn-wrap { margin-top: 14px; }
+
+  /* ── Summary preview ── */
+  #summaryPre { background: #f7f5f0; border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-family: monospace; font-size: 13px; white-space: pre-wrap; margin-top: 14px; max-height: 180px; overflow-y: auto; display: none; }
+
+  /* ── Error ── */
+  .error-msg { background: #fff0ee; border: 1px solid #f5c6c0; border-radius: 8px; padding: 12px 16px; color: var(--warn); font-size: 14px; margin-top: 16px; display: none; }
+  .error-msg.visible { display: block; }
+</style>
+</head>
+<body>
+
+<nav>
+  <a href="/" class="nav-brand">Hindi Word Order Explorer</a>
+  <a href="/" class="nav-link">Sentence Analyzer</a>
+  <a href="/corpus.html" class="nav-link">Corpus Browser</a>
+  <a href="/batch.html" class="nav-link active">Batch Upload</a>
+</nav>
+
+<main>
+  <h1>Batch Upload</h1>
+  <p class="subtitle">Upload a text file (one Hindi sentence per line) to score all sentences and generate a features CSV for the Corpus Browser.</p>
+
+  <!-- Upload zone -->
+  <div class="upload-zone" id="uploadZone">
+    <div class="icon">📄</div>
+    <div><strong>Click to choose</strong> or drag and drop a .txt file</div>
+    <p>UTF-8, one sentence per line · max 500 sentences</p>
+  </div>
+  <input type="file" id="fileInput" accept=".txt,text/plain">
+
+  <!-- File info strip -->
+  <div class="file-info" id="fileInfo">
+    <span style="font-size:20px">📄</span>
+    <div>
+      <div class="fname" id="fileName"></div>
+      <div class="fmeta" id="fileMeta"></div>
+    </div>
+    <span class="remove" id="removeFile" title="Remove">×</span>
+  </div>
+
+  <!-- Options -->
+  <div class="options" id="optionsPanel" style="display:none">
+    <h3>Options</h3>
+    <div class="opt-row">
+      <span>Max variants per sentence</span>
+      <input type="range" id="maxVariants" min="1" max="20" value="20">
+      <span class="val" id="maxVariantsVal">20</span>
+    </div>
+  </div>
+
+  <button class="btn btn-primary" id="submitBtn" disabled>Run Pipeline</button>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- Progress -->
+  <div id="progressSection">
+    <div class="prog-card">
+      <div class="step-badges">
+        <span class="step-badge" id="badge-parsing">Parsing</span>
+        <span class="step-badge" id="badge-filtering">Filtering</span>
+        <span class="step-badge" id="badge-variants">Variants</span>
+        <span class="step-badge" id="badge-pcfg">PCFG</span>
+        <span class="step-badge" id="badge-scoring">Scoring</span>
+      </div>
+      <div class="prog-step" id="progStep">Starting...</div>
+      <div class="prog-bar-wrap"><div class="prog-bar" id="progBar"></div></div>
+      <div class="prog-counts" id="progCounts"></div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="resultsSection">
+    <div class="result-card">
+      <h2>Pipeline complete</h2>
+      <div class="result-stats">
+        <div class="stat"><div class="n" id="statTotal">—</div><div class="lbl">Uploaded</div></div>
+        <div class="stat"><div class="n green" id="statPassed">—</div><div class="lbl">Passed</div></div>
+        <div class="stat"><div class="n red" id="statRejected">—</div><div class="lbl">Rejected</div></div>
+        <div class="stat"><div class="n" id="statPairs">—</div><div class="lbl">Ref–Variant pairs</div></div>
+      </div>
+      <hr class="divider">
+      <div class="download-grid" id="downloadGrid"></div>
+      <div class="corpus-btn-wrap">
+        <button class="btn btn-green" id="openCorpusBtn">Open in Corpus Browser →</button>
+      </div>
+      <div id="summaryPre"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const uploadZone   = document.getElementById('uploadZone');
+const fileInput    = document.getElementById('fileInput');
+const fileInfoEl   = document.getElementById('fileInfo');
+const fileNameEl   = document.getElementById('fileName');
+const fileMetaEl   = document.getElementById('fileMeta');
+const removeFileEl = document.getElementById('removeFile');
+const optionsPanel = document.getElementById('optionsPanel');
+const submitBtn    = document.getElementById('submitBtn');
+const maxVariants  = document.getElementById('maxVariants');
+const maxVariantsVal = document.getElementById('maxVariantsVal');
+const progressSection = document.getElementById('progressSection');
+const resultsSection  = document.getElementById('resultsSection');
+const errorMsg        = document.getElementById('errorMsg');
+
+let selectedFile = null;
+let currentJobId = null;
+
+// ── Drag-and-drop ──
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) setFile(f);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+
+// ── Slider ──
+maxVariants.addEventListener('input', () => maxVariantsVal.textContent = maxVariants.value);
+
+// ── Remove file ──
+removeFileEl.addEventListener('click', () => {
+  selectedFile = null; fileInput.value = '';
+  fileInfoEl.classList.remove('visible');
+  optionsPanel.style.display = 'none';
+  submitBtn.disabled = true;
+});
+
+function setFile(f) {
+  if (!f.name.endsWith('.txt') && f.type !== 'text/plain') {
+    showError('Please upload a .txt file.'); return;
+  }
+  selectedFile = f;
+  fileNameEl.textContent = f.name;
+  fileMetaEl.textContent = `${(f.size / 1024).toFixed(1)} KB`;
+  fileInfoEl.classList.add('visible');
+  optionsPanel.style.display = 'block';
+  submitBtn.disabled = false;
+  hideError();
+
+  // Count lines for preview
+  const reader = new FileReader();
+  reader.onload = e => {
+    const lines = e.target.result.split('\n').filter(l => l.trim()).length;
+    fileMetaEl.textContent = `${lines} sentences · ${(f.size / 1024).toFixed(1)} KB`;
+    if (lines > 500) showError('File has more than 500 sentences. Only the first 500 will be processed.');
+  };
+  reader.readAsText(f);
+}
+
+function showError(msg) { errorMsg.textContent = msg; errorMsg.classList.add('visible'); }
+function hideError()    { errorMsg.classList.remove('visible'); }
+
+// ── Submit ──
+submitBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  hideError();
+  submitBtn.disabled = true;
+  progressSection.classList.add('visible');
+  resultsSection.classList.remove('visible');
+  resetBadges();
+
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+
+  let res, data;
+  try {
+    res  = await fetch('/batch/upload', { method: 'POST', body: fd });
+    data = await res.json();
+  } catch (e) { showError('Upload failed: ' + e.message); submitBtn.disabled = false; return; }
+
+  if (!res.ok) { showError(data.error || 'Upload failed.'); submitBtn.disabled = false; return; }
+
+  currentJobId = data.job_id;
+  streamProgress(currentJobId);
+});
+
+function resetBadges() {
+  ['parsing','filtering','variants','pcfg','scoring'].forEach(s =>
+    document.getElementById('badge-'+s).className = 'step-badge');
+}
+
+function setBadge(step, state) {
+  const el = document.getElementById('badge-'+step);
+  if (el) el.className = 'step-badge ' + state;
+}
+
+function setBar(n, total) {
+  const pct = total > 0 ? Math.round(100 * n / total) : 0;
+  document.getElementById('progBar').style.width = pct + '%';
+  document.getElementById('progCounts').textContent = total > 0 ? `${n} / ${total}` : '';
+}
+
+let lastStep = null;
+
+function streamProgress(jobId) {
+  const es = new EventSource(`/batch/stream/${jobId}`);
+  es.onmessage = e => {
+    const ev = JSON.parse(e.data);
+
+    if (ev.type === 'step') {
+      if (lastStep) setBadge(lastStep, 'done');
+      lastStep = ev.step;
+      setBadge(ev.step, 'active');
+      document.getElementById('progStep').textContent = ev.msg || ev.step;
+      setBar(0, ev.total || 0);
+    }
+
+    if (ev.type === 'progress') {
+      setBar(ev.n, ev.total);
+    }
+
+    if (ev.type === 'filter_done') {
+      document.getElementById('progStep').textContent =
+        `Filtering done: ${ev.passed} passed, ${ev.rejected} rejected`;
+    }
+
+    if (ev.type === 'done') {
+      if (lastStep) setBadge(lastStep, 'done');
+      es.close();
+      showResults(jobId, ev.summary);
+    }
+
+    if (ev.type === 'error') {
+      es.close();
+      showError('Pipeline error: ' + ev.msg);
+      submitBtn.disabled = false;
+    }
+  };
+  es.onerror = () => { es.close(); showError('Connection lost. Please try again.'); submitBtn.disabled = false; };
+}
+
+function showResults(jobId, summary) {
+  document.getElementById('statTotal').textContent    = summary.total;
+  document.getElementById('statPassed').textContent   = summary.passed;
+  document.getElementById('statRejected').textContent = summary.rejected;
+  document.getElementById('statPairs').textContent    = summary.pairs;
+
+  const files = [
+    { name: 'features.csv',  desc: 'Full feature matrix',         icon: '📊' },
+    { name: 'passed.txt',    desc: 'Sentences that passed filter', icon: '✅' },
+    { name: 'rejected.txt',  desc: 'Rejected with reasons',        icon: '❌' },
+    { name: 'summary.txt',   desc: 'Pipeline summary stats',       icon: '📋' },
+  ];
+  const grid = document.getElementById('downloadGrid');
+  grid.innerHTML = files.map(f => `
+    <a class="dl-btn" href="/batch/download/${jobId}/${f.name}" download="${f.name}">
+      <span class="dl-icon">${f.icon}</span>
+      <div class="dl-info">
+        <div class="dl-name">${f.name}</div>
+        <div class="dl-desc">${f.desc}</div>
+      </div>
+    </a>`).join('');
+
+  // Open in Corpus Browser — passes job_id as query param
+  document.getElementById('openCorpusBtn').onclick = () => {
+    window.location.href = `/corpus.html?job_id=${jobId}`;
+  };
+
+  // Load summary text into preview
+  fetch(`/batch/download/${jobId}/summary.txt`)
+    .then(r => r.text()).then(t => {
+      const pre = document.getElementById('summaryPre');
+      pre.textContent = t;
+      pre.style.display = 'block';
+    });
+
+  resultsSection.classList.add('visible');
+  submitBtn.disabled = false;
+  submitBtn.textContent = 'Run Another';
+}
+</script>
+</body>
+</html>

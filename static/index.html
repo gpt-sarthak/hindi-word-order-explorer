@@ -121,8 +121,15 @@ input,textarea{font:inherit;color:inherit}
 .arc-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .arc-toolbar .seg{height:30px;padding:2px}
 .arc-toolbar .seg button{height:24px;padding:0 9px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.arc-svg-wrap{overflow-x:auto;margin:6px -4px 8px;padding:0 4px}
-.arc-svg-wrap svg{display:block;max-width:100%}
+.arc-svg-wrap{overflow-x:auto;margin:6px -4px 8px;padding:0 4px;transition:height .2s}
+.arc-svg-wrap svg{display:block}
+.arc-expand-btn{font-size:11px;font-weight:600;color:var(--mute);padding:3px 8px;border-radius:5px;border:1px solid var(--border);transition:background .1s,color .1s;white-space:nowrap}
+.arc-expand-btn:hover{background:var(--card-alt);color:var(--ink)}
+/* Expanded overlay — centered modal, ~50% screen area, clear of all edges */
+.arc-backdrop{display:none;position:fixed;inset:0;background:rgba(20,18,12,.35);z-index:199;backdrop-filter:blur(2px)}
+.arc-backdrop.visible{display:block}
+.arc-card.arc-expanded{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:78vw;height:64vh;z-index:200;border-radius:14px;box-shadow:0 16px 60px rgba(20,18,12,.22);overflow:hidden;display:flex;flex-direction:column;padding:14px 18px}
+.arc-card.arc-expanded .arc-svg-wrap{flex:1;overflow:auto;margin:6px 0 4px}
 .arc-legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10.5px;color:var(--mute);margin-top:6px}
 .arc-legend .swatch{display:inline-flex;align-items:center;gap:4px}
 .arc-legend .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
@@ -267,9 +274,9 @@ input,textarea{font:inherit;color:inherit}
       <div class="sub">Word-order variants · processing scores · corpus-fit predictions</div>
     </div>
     <nav class="nav">
-      <a href="#" class="active">Analyzer</a>
-      <a href="#">Corpus</a>
-      <a href="#">Upload model</a>
+      <a href="/" class="active">Analyzer</a>
+      <a href="/corpus.html">Corpus</a>
+      <a href="/batch.html">Batch Upload</a>
     </nav>
     <button class="iconbtn" title="Help">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M6.5 6c0-.8.7-1.5 1.5-1.5s1.5.6 1.5 1.4c0 .6-.4.9-1 1.3-.5.4-1 .7-1 1.3M8 10.5v.5"/></svg>
@@ -284,7 +291,7 @@ input,textarea{font:inherit;color:inherit}
         <textarea class="txt-input hindi" rows="2" id="sentInput" placeholder="मोहन ने बाजार में खाना खाया"></textarea>
       </div>
       <div class="field-group">
-        <span class="field-label">Context <span class="hint">optional — shifts adaptive LSTM</span></span>
+        <span class="field-label">Context <span class="hint">optional — auto-uses corpus previous sentence if blank</span></span>
         <textarea class="txt-input ctx" rows="2" id="ctxInput" placeholder="मोहन की बहन कल बीमार थी।"></textarea>
       </div>
       <div class="field-group">
@@ -342,6 +349,8 @@ input,textarea{font:inherit;color:inherit}
     </div>
   </div>
 
+  <div class="arc-backdrop" id="arcBackdrop"></div>
+
   <!-- ── Results (shown after analysis) ── -->
   <div class="results" id="results" style="display:none">
 
@@ -354,6 +363,7 @@ input,textarea{font:inherit;color:inherit}
             <button class="on">Ref</button>
             <button>Variant</button>
           </div>
+          <button class="arc-expand-btn" id="arcExpandBtn" title="Toggle expanded view">⤢ Expand</button>
         </div>
         <div class="arc-svg-wrap" id="arcSvgWrap"></div>
         <div class="arc-legend">
@@ -386,6 +396,9 @@ input,textarea{font:inherit;color:inherit}
         <span class="ref-label">Reference</span>
         <div class="ref-sentence" id="refSentence"></div>
         <div class="ref-scores" id="refScores"></div>
+        <div style="margin-top:10px">
+          <button class="iconlink" id="downloadConllu" style="font-size:11.5px">↓ CoNLL-U</button>
+        </div>
       </article>
       <div class="sort-row">
         <span class="lbl">Sort by</span>
@@ -436,7 +449,8 @@ const state = {
   sortBy: 'trigram',
   filterBy: 'All',
   pivotIdx: null,
-  arcMode: 'ref',   // 'ref' | 'variant'
+  arcMode: 'ref',      // 'ref' | 'variant'
+  arcExpanded: false,
 };
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -474,7 +488,8 @@ function estimateProb(ref, variant) {
   const dl = (ref.dl - variant.dl) / 8;
   const dp = (ref.pcfg != null && variant.pcfg != null)
     ? (ref.pcfg - variant.pcfg) / 15 : 0;
-  const logit = -(dt * 0.37 + dl * 0.18 + dp * 0.89) - 0.04;
+  const da = (ref.lstm - variant.lstm) / 2;
+  const logit = -(dt * 0.37 + dl * 0.18 + dp * 0.89 + da * 0.37) - 0.04;
   return 1 / (1 + Math.exp(-logit));
 }
 
@@ -486,14 +501,34 @@ function relClass(deprel) {
   return map[base] || 'dep-other';
 }
 
-function buildArcSVG(arcs, movedIds) {
+// Reorder reference arcs into variant surface order, remapping head positions
+function buildVariantArcs(refArcs, order) {
+  if (!order || !order.length) return refArcs;
+  const byId = {};
+  refArcs.forEach(t => { byId[t.id] = t; });
+  const posMap = {};
+  order.forEach((origId, i) => { posMap[origId] = i + 1; });
+  return order.map((origId, i) => {
+    const tok = byId[origId];
+    return {
+      id: i + 1,
+      word: tok.word,
+      upos: tok.upos,
+      head: tok.head === 0 ? 0 : (posMap[tok.head] ?? 0),
+      deprel: tok.deprel,
+      origId: origId,
+    };
+  });
+}
+
+function buildArcSVG(arcs, movedIds, expanded) {
   const n = arcs.length;
   if (!n) return '<p style="color:var(--pale);font-size:12px;padding:8px">No parse available.</p>';
 
-  const spacing = 80;
-  const svgW = Math.max(480, n * spacing + 60);
-  const svgH = 200;
-  const tokenY = 152;
+  const spacing = expanded ? 130 : 80;
+  const svgW = Math.max(expanded ? 700 : 480, n * spacing + 80);
+  const svgH = expanded ? 320 : 200;
+  const tokenY = expanded ? 248 : 152;
   const boxH = 26;
   const movedSet = new Set(movedIds || []);
 
@@ -528,7 +563,7 @@ function buildArcSVG(arcs, movedIds) {
     paths += `<path class="arc-path ${rc}" d="M${x1} ${tokenY} C${x1} ${arcTop},${x2} ${arcTop},${x2} ${tokenY}"/>\n`;
     arrows += `<polygon points="${x2},${tokenY-4} ${x2-5},${tokenY-12} ${x2+5},${tokenY-12}" class="${rc}"/>\n`;
     labels += `<text x="${midX}" y="${arcTop-3}" text-anchor="middle" class="rel-label ${rc}">${esc(depBase)}</text>\n`;
-    labels += `<text x="${midX}" y="${arcTop+12}" text-anchor="middle" class="arc-len">${span}</text>\n`;
+    labels += `<text x="${midX}" y="${arcTop+12}" text-anchor="middle" class="arc-len">${span - 1}</text>\n`;
   });
 
   // ROOT dashed line
@@ -546,7 +581,7 @@ function buildArcSVG(arcs, movedIds) {
   arcs.forEach(tok => {
     const cx = xOf[tok.id];
     const upos = tok.upos || '';
-    const moved = movedSet.has(tok.id);
+    const moved = movedSet.has(tok.origId ?? tok.id);
     const posCls = moved ? 'moved-tok' : upos;
     const bw = 52;
     boxes += `
@@ -567,14 +602,54 @@ function renderRefCard() {
   document.getElementById('refScores').innerHTML = `
     ${pillHtml(ref.construction)}
     <div class="score-chip"><span class="lbl">Trigram</span><span class="val mono">${fmt(ref.trigram)}</span></div>
-    <div class="score-chip"><span class="lbl">LSTM</span><span class="val mono">${fmt(ref.lstm)}</span></div>
+    <div class="score-chip"><span class="lbl" style="color:var(--accent)">Adapt. LSTM</span><span class="val mono">${fmt(ref.lstm)}</span></div>
     <div class="score-chip"><span class="lbl">Dep len</span><span class="val mono">${ref.dl}</span></div>
     <div class="score-chip"><span class="lbl">PCFG</span><span class="val mono">${fmt(ref.pcfg)}</span></div>`;
 }
 
 // ── Render arc diagram ─────────────────────────────────────────
 function renderArcDiagram(arcs, movedIds) {
-  document.getElementById('arcSvgWrap').innerHTML = buildArcSVG(arcs, movedIds);
+  document.getElementById('arcSvgWrap').innerHTML = buildArcSVG(arcs, movedIds, state.arcExpanded);
+}
+
+// ── Arc expand/collapse ────────────────────────────────────────
+function initArcExpand() {
+  const btn      = document.getElementById('arcExpandBtn');
+  const card     = btn.closest('.arc-card');
+  const backdrop = document.getElementById('arcBackdrop');
+
+  function collapseArc() {
+    state.arcExpanded = false;
+    card.classList.remove('arc-expanded');
+    backdrop.classList.remove('visible');
+    btn.textContent = '⤢ Expand';
+    const arcMode = document.querySelector('.arc-mode-seg button.on')?.textContent;
+    if (arcMode === 'Variant' && state.variants[state.pivotIdx]) {
+      const _v = state.variants[state.pivotIdx];
+      renderArcDiagram(buildVariantArcs(state.reference.arcs, _v.order), _v.moved_ids);
+    } else {
+      renderArcDiagram(state.reference.arcs, []);
+    }
+  }
+
+  btn.addEventListener('click', () => {
+    state.arcExpanded = !state.arcExpanded;
+    card.classList.toggle('arc-expanded', state.arcExpanded);
+    backdrop.classList.toggle('visible', state.arcExpanded);
+    btn.textContent = state.arcExpanded ? '⤡ Collapse' : '⤢ Expand';
+    const arcMode = document.querySelector('.arc-mode-seg button.on')?.textContent;
+    if (arcMode === 'Variant' && state.variants[state.pivotIdx]) {
+      const _v = state.variants[state.pivotIdx];
+      renderArcDiagram(buildVariantArcs(state.reference.arcs, _v.order), _v.moved_ids);
+    } else {
+      renderArcDiagram(state.reference.arcs, []);
+    }
+  });
+
+  backdrop.addEventListener('click', collapseArc);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.arcExpanded) collapseArc();
+  });
 }
 
 // ── Render DL table ────────────────────────────────────────────
@@ -600,7 +675,7 @@ function renderDlTable(refArcs, variant) {
     .filter(t => t.head !== 0)
     .map(t => {
       const headTok = refArcs.find(x => x.id === t.head);
-      const refLen = Math.abs(t.id - t.head);
+      const refLen = Math.abs(t.id - t.head) - 1;   // intervening-word count (neighbours = 0)
       const key = t.word + '_' + (t.deprel || '').split(':')[0];
       const change = changeMap[key];
       const varLen = change ? change.var_len : refLen;
@@ -722,7 +797,7 @@ function renderVariantList() {
       </div>
       <div class="v-deltas">
         ${dbar('Trigram', dt, 2)}
-        ${dbar('LSTM', dlstm, 2)}
+        ${dbar('Adapt. LSTM', dlstm, 2)}
         ${dbar('Dep len', dl2, 8)}
         ${dbar('PCFG', dp, 15)}
       </div>
@@ -757,8 +832,9 @@ function wireVariantInteractions() {
       renderBreakdown(state.variants[idx]);
       // Update arc if in variant mode
       if (state.arcMode === 'variant') {
-        renderArcDiagram(state.reference.arcs, state.variants[idx].moved_ids);
-        renderDlTable(state.reference.arcs, state.variants[idx]);
+        const _vv = state.variants[idx];
+        renderArcDiagram(buildVariantArcs(state.reference.arcs, _vv.order), _vv.moved_ids);
+        renderDlTable(state.reference.arcs, _vv);
       }
     });
   });
@@ -784,7 +860,7 @@ function wireVariantInteractions() {
       state.arcMode = 'variant';
       document.querySelectorAll('#arcModeSeg button').forEach((b, i) => b.classList.toggle('on', i === 1));
       const v = state.variants[idx];
-      renderArcDiagram(state.reference.arcs, v.moved_ids);
+      renderArcDiagram(buildVariantArcs(state.reference.arcs, v.order), v.moved_ids);
       renderDlTable(state.reference.arcs, v);
       renderVariantList();
       renderBreakdown(v);
@@ -855,7 +931,7 @@ function renderBreakdown(variant) {
     <div class="bk-section">
       <div class="head"><span class="ttl">Feature deltas</span><span class="sub">ref − var</span></div>
       ${featBar('Δ Trigram', dt, 2)}
-      ${featBar('Δ LSTM', dlstm, 2)}
+      ${featBar('Δ Adapt. LSTM', dlstm, 2)}
       ${featBar('Δ Dep length', dlv, 8)}
       ${featBar('Δ PCFG', dp, 15)}
     </div>
@@ -901,8 +977,24 @@ function clearStatus() {
 
 // ── API: Analyze ───────────────────────────────────────────────
 async function doAnalyze() {
-  const sentence = document.getElementById('sentInput').value.trim();
+  let sentence = document.getElementById('sentInput').value.trim();
   if (!sentence) return;
+
+  // Auto-transliterate if input has no Devanagari (Roman toggle on OR plain Hinglish typed)
+  const hasDevanagari = /[ऀ-ॿ]/.test(sentence);
+  const romanToggle = document.getElementById('romanToggle');
+  if (!hasDevanagari) {
+    try {
+      const resp = await fetch(`/transliterate?q=${encodeURIComponent(sentence)}`);
+      const data = await resp.json();
+      if (data.result) {
+        sentence = data.result;
+        document.getElementById('sentInput').value = sentence;
+        document.getElementById('txPreview').textContent = '';
+        if (romanToggle) romanToggle.checked = false;
+      }
+    } catch { /* fall through with original text */ }
+  }
 
   const maxVariants = getMaxVariants();
   const context = document.getElementById('ctxInput').value.trim();
@@ -916,17 +1008,24 @@ async function doAnalyze() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sentence, context, max_variants: maxVariants }),
     });
-    const data = await resp.json();
 
     if (!resp.ok) {
-      showStatus('error', `<b>Error:</b> ${esc(data.error || 'Analysis failed.')}`);
+      let msg = `Server returned ${resp.status} ${resp.statusText || ''}`.trim() + '.';
+      try { const e = await resp.json(); if (e && e.error) msg = e.error; } catch { /* non-JSON error body */ }
+      showStatus('error', `<b>Error:</b> ${esc(msg)}`);
       return;
     }
 
-    state.reference = data.reference;
-    state.variants  = data.variants;
-    state.pivotIdx  = null;
-    state.arcMode   = 'ref';
+    const data = await resp.json();
+
+    state.reference   = data.reference;
+    state.variants    = data.variants;
+    state.pivotIdx    = null;
+    state.arcMode     = 'ref';
+    state.arcExpanded = false;
+    document.getElementById('arcExpandBtn').closest('.arc-card').classList.remove('arc-expanded');
+    document.getElementById('arcExpandBtn').textContent = '⤢ Expand';
+    document.getElementById('arcBackdrop').classList.remove('visible');
     document.querySelectorAll('#arcModeSeg button').forEach((b, i) => b.classList.toggle('on', i === 0));
 
     clearStatus();
@@ -963,13 +1062,13 @@ function exportCsv() {
   if (!state.reference || !state.variants.length) return;
   const ref = state.reference;
   const rows = [
-    ['type','sentence','trigram','lstm','dl','pcfg','construction','delta_trigram','delta_lstm','delta_dl','delta_pcfg'],
+    ['type','sentence','trigram','adaptive_lstm','dl','pcfg','construction','delta_trigram','delta_lstm','delta_dl','delta_pcfg'],
     ['reference', ref.sentence, ref.trigram, ref.lstm, ref.dl, ref.pcfg ?? '', ref.construction, '', '', '', ''],
     ...state.variants.map(v => [
       'variant', v.sentence, v.trigram, v.lstm, v.dl, v.pcfg ?? '', v.construction,
       (ref.trigram - v.trigram).toFixed(3),
       (ref.lstm    - v.lstm   ).toFixed(3),
-      (ref.dl      - v.dl     ),
+      (ref.dl      - v.dl),
       ref.pcfg != null && v.pcfg != null ? (ref.pcfg - v.pcfg).toFixed(3) : '',
     ]),
   ];
@@ -981,6 +1080,23 @@ function exportJson() {
   if (!state.reference) return;
   const payload = { reference: state.reference, variants: state.variants };
   download('variants.json', JSON.stringify(payload, null, 2), 'application/json');
+}
+
+async function downloadConllu() {
+  if (!state.reference) return;
+  const btn = document.getElementById('downloadConllu');
+  btn.textContent = '…';
+  btn.disabled = true;
+  try {
+    const resp = await fetch(`/conllu?sentence=${encodeURIComponent(state.reference.sentence)}`);
+    const text = await resp.text();
+    download('parse.conllu', text, 'text/plain');
+  } catch (e) {
+    alert('CoNLL-U export failed: ' + e.message);
+  } finally {
+    btn.textContent = '↓ CoNLL-U';
+    btn.disabled = false;
+  }
 }
 
 function download(filename, content, mime) {
@@ -999,6 +1115,16 @@ function getMaxVariants() {
 
 // ── Init ───────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+
+  // Auto-fill sentence from URL param (e.g. clicked from corpus browser)
+  const _urlSentence = new URLSearchParams(window.location.search).get('sentence');
+  if (_urlSentence) {
+    document.getElementById('sentInput').value = _urlSentence;
+    history.replaceState({}, '', '/');
+  }
+
+  // Arc expand
+  initArcExpand();
 
   // Analyze button + Ctrl+Enter
   document.getElementById('analyzeBtn').addEventListener('click', doAnalyze);
@@ -1071,7 +1197,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderDlTable(state.reference.arcs, null);
     } else {
       const v = state.variants[state.pivotIdx];
-      renderArcDiagram(state.reference.arcs, v.moved_ids);
+      renderArcDiagram(buildVariantArcs(state.reference.arcs, v.order), v.moved_ids);
       renderDlTable(state.reference.arcs, v);
     }
   });
@@ -1079,6 +1205,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Export
   document.getElementById('exportCsv').addEventListener('click', exportCsv);
   document.getElementById('exportJson').addEventListener('click', exportJson);
+  document.getElementById('downloadConllu').addEventListener('click', downloadConllu);
 
   // Custom sentence scoring
   document.getElementById('customAddBtn').addEventListener('click', async () => {
@@ -1094,8 +1221,12 @@ document.addEventListener('DOMContentLoaded', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sentence: text, max_variants: 1 }),
       });
+      if (!resp.ok) {
+        let msg = `Server returned ${resp.status}.`;
+        try { const e = await resp.json(); if (e && e.error) msg = e.error; } catch { /* non-JSON error body */ }
+        alert(msg); return;
+      }
       const data = await resp.json();
-      if (!resp.ok) { alert(data.error || 'Scoring failed.'); return; }
 
       // Add as a custom variant
       const ref = state.reference;

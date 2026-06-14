@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corpus Browser · Hindi Word-Order Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ── Design tokens ── */
+:root{
+  --bg:#f8f7f4;--card:#fff;--card-alt:#fafaf8;
+  --border:#e8e6df;--border-strong:#d8d5ce;
+  --ink:#1a1a18;--ink-2:#4a4843;--mute:#6b6b65;--pale:#999489;
+  --accent:#185FA5;--accent-bg:#eef4fb;--accent-soft:#dbe9f7;
+  --good:#3B6D11;--good-bg:#EAF3DE;
+  --bad:#C04B4B;--bad-bg:#FCEBEB;--bad-strong:#A32D2D;
+  --warn:#E07000;--warn-bg:#FAEEDA;--warn-fg:#633806;
+  --purple:#5B4A8A;--purple-bg:#F3F0F8;
+  --shadow-sm:0 1px 2px rgba(20,18,12,.04);
+  --shadow:0 2px 12px rgba(20,18,12,.06);
+  --ui:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --dev:'Noto Sans Devanagari',-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--ui);background:var(--bg);color:var(--ink);line-height:1.55;font-size:14px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input{font:inherit;color:inherit}
+
+/* ── Layout ── */
+.page{max-width:1480px;margin:0 auto;padding:24px 28px 60px}
+.topbar{display:flex;align-items:center;gap:20px;margin-bottom:22px}
+.brand h1{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.brand .sub{font-size:12.5px;color:var(--mute)}
+.nav{display:flex;align-items:center;gap:2px;margin-left:auto}
+.nav a{padding:7px 13px;font-size:13px;color:var(--ink-2);text-decoration:none;border-radius:7px;font-weight:500;transition:background .12s,color .12s}
+.nav a:hover{background:var(--card);color:var(--ink)}
+.nav a.active{background:var(--accent-bg);color:var(--accent)}
+.iconbtn{width:34px;height:34px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--mute);transition:background .12s}
+.iconbtn:hover{background:var(--card);color:var(--ink)}
+.page-h{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;gap:12px}
+.page-h h2{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.page-h .sub{font-size:13px;color:var(--mute);margin-top:2px}
+.page-h .right{display:flex;gap:8px;flex-shrink:0}
+.btn-ghost{padding:8px 14px;border:1.5px solid var(--border-strong);border-radius:8px;font-size:12.5px;font-weight:500;color:var(--ink-2);background:var(--card);transition:all .12s;display:inline-flex;align-items:center;gap:6px}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm)}
+
+/* ── Corpus grid ── */
+.corpus-grid{display:grid;grid-template-columns:284px minmax(0,1fr);gap:16px;align-items:flex-start}
+@media(max-width:1100px){.corpus-grid{grid-template-columns:1fr}}
+
+/* ── Filter rail ── */
+.rail{display:flex;flex-direction:column;gap:10px;position:sticky;top:18px}
+.rail-card{padding:14px 16px}
+.rail-section{padding-bottom:11px;margin-bottom:11px;border-bottom:1px dashed var(--border)}
+.rail-section:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none}
+.rail-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px}
+.rail-h .ttl{font-size:10.5px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.05em}
+.rail-h .clear{font-size:11px;color:var(--pale);font-weight:500}
+.rail-h .clear:hover{color:var(--bad)}
+
+/* Checkboxes */
+.cb-row{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer;font-size:12.5px;color:var(--ink-2);user-select:none}
+.cb-row:hover{color:var(--ink)}
+.cb-row input{appearance:none;width:14px;height:14px;border:1.5px solid var(--border-strong);border-radius:3px;background:#fff;cursor:pointer;position:relative;flex-shrink:0;transition:background .1s,border-color .1s}
+.cb-row input:checked{background:var(--ink);border-color:var(--ink)}
+.cb-row input:checked::after{content:"";position:absolute;left:3px;top:0px;width:5px;height:9px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.cb-row .lbl{flex:1;font-weight:500}
+.cb-row .cnt{font-family:var(--mono);font-size:10.5px;color:var(--pale)}
+.cb-row.dim .lbl,.cb-row.dim .cnt{color:var(--border-strong)}
+
+/* Range sliders */
+.range-block{margin:2px 0}
+.range-lbl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-2);margin-bottom:5px}
+.range-lbl .name{font-weight:600}
+.range-lbl .val{font-family:var(--mono);font-size:10.5px;color:var(--ink)}
+.histo{display:flex;align-items:flex-end;gap:1px;height:30px;margin-bottom:4px}
+.histo span{flex:1;background:var(--border-strong);border-radius:1px 1px 0 0;transition:background .15s;min-height:1px}
+.histo span.in{background:var(--accent-soft)}
+.range-wrap{position:relative;height:20px}
+.range-track{position:absolute;left:7px;right:7px;top:8px;height:4px;background:var(--border-strong);border-radius:2px;pointer-events:none}
+.range-sel{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:2px}
+.knob{position:absolute;width:100%;height:100%;appearance:none;background:transparent;pointer-events:none;top:0;margin:0;padding:0;outline:none}
+.knob::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:var(--ink);cursor:pointer;pointer-events:all;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.25);margin-top:-5px}
+.knob::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--ink);cursor:pointer;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.knob::-webkit-slider-runnable-track{height:4px;background:transparent}
+.knob::-moz-range-track{height:4px;background:transparent}
+.range-bounds{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:var(--pale);margin-top:3px}
+
+/* ── Loading overlay ── */
+.loading-overlay{position:fixed;inset:0;background:var(--bg);z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.loading-overlay.hidden{display:none}
+.spinner-lg{width:36px;height:36px;border:3px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load-msg{font-size:13.5px;color:var(--mute)}
+.load-prog{font-family:var(--mono);font-size:12px;color:var(--pale)}
+
+/* ── Stats strip ── */
+.stats-strip{display:grid;grid-template-columns:1.3fr repeat(5,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:14px}
+.stats-cell{background:var(--card);padding:12px 14px}
+.stats-cell .lbl{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-bottom:2px}
+.stats-cell .big{font-size:21px;font-weight:600;color:var(--ink);font-family:var(--mono)}
+.stats-cell.primary{background:var(--accent-bg)}
+.stats-cell.primary .lbl{color:var(--accent)}
+.stats-cell.primary .big{color:var(--accent)}
+.stats-cell.primary .pct{color:var(--accent);font-size:11px;margin-top:1px}
+.stats-cell .ms{font-family:var(--mono);font-size:11px;color:var(--ink-2)}
+.stats-cell .ms b{color:var(--ink);font-weight:600}
+
+/* ── Active filter chips ── */
+.filters-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:11px;min-height:24px}
+.filter-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg);border:1px solid #f0d4a0;font-size:11.5px;font-weight:500}
+.filter-chip .x{cursor:pointer;font-size:12px;color:var(--warn-fg);opacity:.7;margin-left:2px}
+.filter-chip .x:hover{opacity:1}
+.clear-all{font-size:11.5px;color:var(--bad);font-weight:500;margin-left:auto}
+.clear-all:hover{text-decoration:underline}
+
+/* ── Table ── */
+.table-card{padding:0;overflow:hidden}
+.tbl-wrap{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{padding:9px 10px;text-align:left;border-bottom:1.5px solid var(--border);background:var(--card-alt);font-size:10.5px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;position:sticky;top:0;cursor:pointer;user-select:none}
+.tbl th:hover{color:var(--ink)}
+.tbl th.sorted{color:var(--ink)}
+.tbl th.num,.tbl td.num{text-align:right}
+.tbl th.center,.tbl td.center{text-align:center}
+.tbl tbody tr{cursor:pointer;transition:background .08s}
+.tbl tbody tr:hover{background:var(--accent-bg)}
+.tbl tbody tr.sel{background:var(--accent-bg)}
+.tbl td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl .id-cell{font-family:var(--mono);font-size:11px;color:var(--pale)}
+.tbl .dev{font-family:var(--dev);font-size:13px}
+.tbl .txt-cell{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl .arrow{color:var(--pale);font-size:10px;margin:0 4px}
+.delta-pill{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;min-width:40px;text-align:right}
+.delta-pill.good{color:var(--good);background:var(--good-bg)}
+.delta-pill.bad{color:var(--bad);background:var(--bad-bg)}
+.delta-pill.same{color:var(--mute);background:var(--card-alt)}
+.is-cell{font-size:13px}
+.is-cell.ok{color:var(--good)}
+.is-cell.no{color:var(--bad)}
+.pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:8px;font-size:10.5px;font-weight:600}
+.pill-DOSV{background:var(--purple-bg);color:var(--purple)}
+.pill-IOSV{background:var(--good-bg);color:var(--good)}
+.pill-SOV{background:var(--card-alt);color:var(--ink-2);border:1px solid var(--border-strong)}
+.pill-SDOV{background:var(--accent-bg);color:var(--accent)}
+.pill-SIOV{background:var(--warn-bg);color:var(--warn-fg)}
+.pill-other{background:var(--card-alt);color:var(--mute);border:1px solid var(--border)}
+.pill-SOV_variant{background:var(--card-alt);color:var(--mute);border:1px solid var(--border)}
+
+/* ── Table footer ── */
+.table-foot{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--border);background:var(--card-alt);gap:12px;flex-wrap:wrap}
+.foot-info{font-size:12px;color:var(--mute)}
+.foot-info b{color:var(--ink);font-weight:600}
+.pager{display:flex;align-items:center;gap:3px}
+.pager button{min-width:28px;height:28px;padding:0 6px;border-radius:6px;font-size:12px;color:var(--ink-2);font-weight:500;background:var(--card);border:1px solid var(--border);transition:all .1s}
+.pager button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.pager button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pager button:disabled{opacity:.4;cursor:not-allowed}
+.pager .gap{border:none;background:none;cursor:default;color:var(--pale)}
+.pager .gap:hover{border:none;color:var(--pale)}
+.seg{display:inline-flex;background:var(--card-alt);border:1.5px solid var(--border-strong);border-radius:8px;padding:2px}
+.seg button{padding:0 10px;height:24px;border-radius:5px;font-size:11.5px;color:var(--mute);font-weight:500;transition:all .12s}
+.seg button.on{background:var(--ink);color:var(--bg)}
+
+/* ── Empty state ── */
+.empty{text-align:center;padding:48px 20px;color:var(--pale);font-size:13px}
+.empty .ico{font-size:32px;margin-bottom:12px;opacity:.5}
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadOverlay">
+  <div class="spinner-lg"></div>
+  <div class="load-msg" id="loadMsg">Initialising DuckDB…</div>
+  <div class="load-prog" id="loadProg"></div>
+</div>
+
+<div class="page" id="mainPage" style="display:none">
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <h1>Hindi Word-Order Explorer</h1>
+      <div class="sub">Word-order variants · processing scores · corpus-fit predictions</div>
+    </div>
+    <nav class="nav">
+      <a href="/">Analyzer</a>
+      <a href="/corpus.html" class="active">Corpus</a>
+      <a href="/batch.html">Batch Upload</a>
+    </nav>
+    <button class="iconbtn" title="Help">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M6.5 6c0-.8.7-1.5 1.5-1.5s1.5.6 1.5 1.4c0 .6-.4.9-1 1.3-.5.4-1 .7-1 1.3M8 10.5v.5"/></svg>
+    </button>
+  </header>
+
+  <!-- Page header -->
+  <div class="page-h">
+    <div>
+      <h2>Corpus browser</h2>
+      <div class="sub" id="pageSubtitle">92,299 reference–variant pairs · 32 features · click any row to open in the Analyzer</div>
+    </div>
+    <div class="right">
+      <button class="btn-ghost" id="exportCsvBtn">↓ CSV</button>
+    </div>
+  </div>
+
+  <div class="corpus-grid">
+
+    <!-- ── Filter rail ── -->
+    <aside class="rail">
+      <div class="card rail-card">
+
+        <!-- Construction type -->
+        <div class="rail-section">
+          <div class="rail-h">
+            <span class="ttl">Construction type</span>
+            <button class="clear" data-clear="ct">clear</button>
+          </div>
+          <div id="ctCheckboxes"></div>
+        </div>
+
+        <!-- Variant type -->
+        <div class="rail-section">
+          <div class="rail-h">
+            <span class="ttl">Variant type</span>
+            <button class="clear" data-clear="vt">clear</button>
+          </div>
+          <div id="vtCheckboxes"></div>
+        </div>
+
+        <!-- Δ Dep length -->
+        <div class="rail-section">
+          <div class="range-block">
+            <div class="range-lbl">
+              <span class="name">Δ Dep length</span>
+              <span class="val" id="lbl-dl">any</span>
+            </div>
+            <div class="histo" id="histo-dl"></div>
+            <div class="range-wrap">
+              <div class="range-track"><div class="range-sel" id="sel-dl"></div></div>
+              <input type="range" class="knob" id="lo-dl">
+              <input type="range" class="knob" id="hi-dl">
+            </div>
+            <div class="range-bounds" id="bounds-dl"></div>
+          </div>
+        </div>
+
+        <!-- Δ Trigram -->
+        <div class="rail-section">
+          <div class="range-block">
+            <div class="range-lbl">
+              <span class="name">Δ Trigram surprisal</span>
+              <span class="val" id="lbl-trigram">any</span>
+            </div>
+            <div class="histo" id="histo-trigram"></div>
+            <div class="range-wrap">
+              <div class="range-track"><div class="range-sel" id="sel-trigram"></div></div>
+              <input type="range" class="knob" id="lo-trigram">
+              <input type="range" class="knob" id="hi-trigram">
+            </div>
+            <div class="range-bounds" id="bounds-trigram"></div>
+          </div>
+        </div>
+
+        <!-- Δ Adaptive -->
+        <div class="rail-section">
+          <div class="range-block">
+            <div class="range-lbl">
+              <span class="name">Δ Adaptive LSTM</span>
+              <span class="val" id="lbl-adaptive">any</span>
+            </div>
+            <div class="histo" id="histo-adaptive"></div>
+            <div class="range-wrap">
+              <div class="range-track"><div class="range-sel" id="sel-adaptive"></div></div>
+              <input type="range" class="knob" id="lo-adaptive">
+              <input type="range" class="knob" id="hi-adaptive">
+            </div>
+            <div class="range-bounds" id="bounds-adaptive"></div>
+          </div>
+        </div>
+
+        <!-- Δ PCFG -->
+        <div class="rail-section">
+          <div class="range-block">
+            <div class="range-lbl">
+              <span class="name">Δ Berkeley PCFG (DS-PS)</span>
+              <span class="val" id="lbl-pcfg">any</span>
+            </div>
+            <div class="histo" id="histo-pcfg"></div>
+            <div class="range-wrap">
+              <div class="range-track"><div class="range-sel" id="sel-pcfg"></div></div>
+              <input type="range" class="knob" id="lo-pcfg">
+              <input type="range" class="knob" id="hi-pcfg">
+            </div>
+            <div class="range-bounds" id="bounds-pcfg"></div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- ── Main column ── -->
+    <main>
+
+      <!-- Stats strip -->
+      <div class="stats-strip" id="statsStrip">
+        <div class="stats-cell primary">
+          <div class="lbl">Matching pairs</div>
+          <div class="big" id="stat-n">—</div>
+          <div class="pct" id="stat-pct"></div>
+        </div>
+        <div class="stats-cell">
+          <div class="lbl">Δ Dep length</div>
+          <div class="ms">μ <b id="stat-dl-mu">—</b></div>
+          <div class="ms">σ <span id="stat-dl-sd">—</span></div>
+        </div>
+        <div class="stats-cell">
+          <div class="lbl">Δ Trigram</div>
+          <div class="ms">μ <b id="stat-tri-mu">—</b></div>
+          <div class="ms">σ <span id="stat-tri-sd">—</span></div>
+        </div>
+        <div class="stats-cell">
+          <div class="lbl">Δ Adaptive</div>
+          <div class="ms">μ <b id="stat-adp-mu">—</b></div>
+          <div class="ms">σ <span id="stat-adp-sd">—</span></div>
+        </div>
+        <div class="stats-cell">
+          <div class="lbl">Δ Berk. PCFG</div>
+          <div class="ms">μ <b id="stat-pcfg-mu">—</b></div>
+          <div class="ms">σ <span id="stat-pcfg-sd">—</span></div>
+        </div>
+        <div class="stats-cell">
+          <div class="lbl">IS satisfied</div>
+          <div class="ms"><b id="stat-is-pct">—</b></div>
+          <div class="ms" id="stat-is-raw" style="color:var(--pale)"></div>
+        </div>
+      </div>
+
+      <!-- Active filter chips -->
+      <div class="filters-row" id="filtersRow"></div>
+
+      <!-- Table -->
+      <div class="card table-card">
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th style="width:52px">#</th>
+                <th data-col="reference">Reference</th>
+                <th>Variant</th>
+                <th class="center" style="width:64px" data-col="construction_type">CT</th>
+                <th class="center" style="width:64px" data-col="variant_type">VT</th>
+                <th class="num" style="width:58px" data-col="delta_dl">Δ DL</th>
+                <th class="num" style="width:68px" data-col="delta_trigram">Δ Tri</th>
+                <th class="num" style="width:74px" data-col="delta_adaptive">Δ Adapt.</th>
+                <th class="num" style="width:80px" data-col="delta_berkeley_pcfg_dsps">Δ Berk. PCFG</th>
+                <th class="center" style="width:40px" data-col="delta_is">IS</th>
+              </tr>
+            </thead>
+            <tbody id="tblBody"></tbody>
+          </table>
+        </div>
+        <div class="table-foot">
+          <div class="foot-info" id="footInfo"></div>
+          <div class="pager" id="pager"></div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--mute)">
+            per page
+            <div class="seg" id="ppSeg">
+              <button data-pp="50" class="on">50</button>
+              <button data-pp="100">100</button>
+              <button data-pp="200">200</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script type="module">
+import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm';
+
+// ── State ─────────────────────────────────────────────────────
+const state = {
+  ctFilter:  new Set(),   // construction_type values to include (empty = all)
+  vtFilter:  new Set(),   // variant_type values to include (empty = all)
+  ranges: {
+    dl:       { lo: null, hi: null, min: -15, max: 15, step: 0.5 },
+    trigram:  { lo: null, hi: null, min: -5,  max: 5,  step: 0.1 },
+    adaptive: { lo: null, hi: null, min: -5,  max: 5,  step: 0.1 },
+    pcfg:     { lo: null, hi: null, min: -20, max: 20, step: 0.5 },
+  },
+  sortCol: 'delta_trigram',
+  sortDir: 'asc',
+  page: 0,
+  perPage: 50,
+  totalRows: 0,
+  totalAll: 0,
+};
+
+// Map slider key → column name
+const COL = { dl: 'delta_dl', trigram: 'delta_trigram', adaptive: 'delta_adaptive', pcfg: 'delta_berkeley_pcfg_dsps' };
+
+let conn = null;
+let queryTimer = null;
+
+// ── Init DuckDB ────────────────────────────────────────────────
+async function initDuckDB() {
+  setMsg('Initialising DuckDB…');
+  const BUNDLES = duckdb.getJsDelivrBundles();
+  const bundle  = await duckdb.selectBundle(BUNDLES);
+  const workerUrl = URL.createObjectURL(
+    new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' })
+  );
+  const worker = new Worker(workerUrl);
+  const logger = new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING);
+  const db     = new duckdb.AsyncDuckDB(logger, worker);
+  await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+  URL.revokeObjectURL(workerUrl);
+  conn = await db.connect();
+
+  // Check if a user-uploaded job_id is present
+  const jobId = new URLSearchParams(location.search).get('job_id');
+
+  if (jobId) {
+    setMsg('Loading uploaded data…');
+    const csvUrl = `/batch/download/${jobId}/features.csv`;
+    const resp = await fetch(csvUrl);
+    if (!resp.ok) throw new Error('Could not load uploaded features CSV.');
+    const csvText = await resp.text();
+    const enc = new TextEncoder();
+    await db.registerFileBuffer('user_features.csv', enc.encode(csvText));
+    await conn.query("CREATE VIEW features AS SELECT * FROM read_csv_auto('user_features.csv')");
+
+    // Update header
+    const rows = csvText.split('\n').length - 2;
+    document.getElementById('pageSubtitle').textContent =
+      `${rows.toLocaleString()} reference–variant pairs · uploaded data · ` +
+      `<a href="/corpus.html" style="color:inherit">← switch to treebank</a>`;
+    document.getElementById('pageSubtitle').innerHTML =
+      `${rows.toLocaleString()} pairs from uploaded file · ` +
+      `<a href="/corpus.html">switch to treebank data →</a>`;
+  } else {
+    setMsg('Loading features.parquet…');
+    const resp = await fetch('/features.parquet');
+    const total = Number(resp.headers.get('content-length') || 0);
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      if (total) setProg(`${(received / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`);
+    }
+    const buf = new Uint8Array(received);
+    let offset = 0;
+    for (const ch of chunks) { buf.set(ch, offset); offset += ch.length; }
+    await db.registerFileBuffer('features.parquet', buf);
+    await conn.query("CREATE VIEW features AS SELECT * FROM parquet_scan('features.parquet')");
+  }
+
+  setMsg('Computing stats…');
+  await precompute();
+  await refresh();
+  document.getElementById('loadOverlay').classList.add('hidden');
+  document.getElementById('mainPage').style.display = '';
+}
+
+// ── Precompute (histograms + category counts) ──────────────────
+async function precompute() {
+  // Total count
+  const r0 = await q("SELECT COUNT(*) as n FROM features");
+  state.totalAll = Number(r0[0].n);
+
+  // Category counts for checkboxes
+  const ctRows = await q("SELECT construction_type as v, COUNT(*) as n FROM features GROUP BY 1 ORDER BY 2 DESC");
+  const vtRows = await q("SELECT variant_type as v, COUNT(*) as n FROM features GROUP BY 1 ORDER BY 2 DESC");
+  buildCheckboxes('ctCheckboxes', ctRows, state.ctFilter, 'ct');
+  buildCheckboxes('vtCheckboxes', vtRows, state.vtFilter, 'vt');
+
+  // Data bounds (refine slider ranges)
+  const bounds = await q(`
+    SELECT
+      MIN(delta_dl) as dl_min, MAX(delta_dl) as dl_max,
+      MIN(delta_trigram) as tri_min, MAX(delta_trigram) as tri_max,
+      MIN(delta_adaptive) as adp_min, MAX(delta_adaptive) as adp_max,
+      MIN(delta_berkeley_pcfg_dsps) as pcfg_min, MAX(delta_berkeley_pcfg_dsps) as pcfg_max
+    FROM features
+  `);
+  const b = bounds[0];
+  setSliderBounds('dl',       b.dl_min,  b.dl_max,  0.5,  0);
+  setSliderBounds('trigram',  b.tri_min, b.tri_max, 0.1,  2);
+  setSliderBounds('adaptive', b.adp_min, b.adp_max, 0.1,  2);
+  setSliderBounds('pcfg',     b.pcfg_min,b.pcfg_max,0.5,  1);
+
+  // Histograms (20 buckets, full dataset)
+  for (const [key, col] of Object.entries(COL)) {
+    const r = state.ranges[key];
+    const rows = await q(`
+      SELECT
+        FLOOR((${col} - (${r.min})) / (${r.max} - ${r.min}) * 20)::INT as bkt,
+        COUNT(*) as cnt
+      FROM features
+      WHERE ${col} IS NOT NULL
+      GROUP BY 1 ORDER BY 1
+    `);
+    renderHisto(key, rows, r.min, r.max);
+  }
+}
+
+function setSliderBounds(key, rawMin, rawMax, step, decimals) {
+  if (rawMin == null || rawMax == null) return;
+  const r    = state.ranges[key];
+  const pad  = (rawMax - rawMin) * 0.05;
+  r.min  = parseFloat((rawMin - pad).toFixed(decimals));
+  r.max  = parseFloat((rawMax + pad).toFixed(decimals));
+  r.step = step;
+  r.lo   = r.min;
+  r.hi   = r.max;
+
+  const lo = document.getElementById(`lo-${key}`);
+  const hi = document.getElementById(`hi-${key}`);
+  [lo, hi].forEach(el => {
+    el.min  = r.min; el.max = r.max; el.step = step;
+  });
+  lo.value = r.min;
+  hi.value = r.max;
+  updateSel(key);
+  document.getElementById(`bounds-${key}`).innerHTML =
+    `<span>${r.min}</span><span>0</span><span>${r.max}</span>`;
+  document.getElementById(`lbl-${key}`).textContent = 'any';
+}
+
+// ── Histogram rendering ────────────────────────────────────────
+function renderHisto(key, rows, min, max) {
+  const wrap = document.getElementById(`histo-${key}`);
+  const buckets = Array(20).fill(0);
+  rows.forEach(r => {
+    const b = Math.max(0, Math.min(19, Number(r.bkt)));
+    buckets[b] = Number(r.cnt);
+  });
+  const peak = Math.max(...buckets, 1);
+  wrap.innerHTML = buckets.map((c, i) => {
+    const h = Math.max(3, Math.round(c / peak * 100));
+    return `<span style="height:${h}%" data-bkt="${i}"></span>`;
+  }).join('');
+  updateHistoHighlight(key);
+}
+
+function updateHistoHighlight(key) {
+  const r = state.ranges[key];
+  const lo = r.lo ?? r.min, hi = r.hi ?? r.max;
+  const wrap = document.getElementById(`histo-${key}`);
+  if (!wrap) return;
+  wrap.querySelectorAll('span').forEach((el, i) => {
+    const bktLo = r.min + (i / 20)     * (r.max - r.min);
+    const bktHi = r.min + ((i+1) / 20) * (r.max - r.min);
+    el.className = (bktHi > lo && bktLo < hi) ? 'in' : '';
+  });
+}
+
+// ── Checkbox builder ───────────────────────────────────────────
+function buildCheckboxes(containerId, rows, filterSet, prefix) {
+  const el = document.getElementById(containerId);
+  // All checked by default
+  rows.forEach(r => filterSet.add(r.v));
+  el.innerHTML = rows.map(r => `
+    <label class="cb-row" data-prefix="${prefix}" data-val="${esc(r.v)}">
+      <input type="checkbox" checked data-prefix="${prefix}" data-val="${esc(r.v)}">
+      <span class="lbl">${esc(r.v)}</span>
+      <span class="cnt">${Number(r.n).toLocaleString()}</span>
+    </label>`).join('');
+  el.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      cb.closest('.cb-row').classList.toggle('dim', !cb.checked);
+      const val = cb.dataset.val;
+      cb.checked ? filterSet.add(val) : filterSet.delete(val);
+      state.page = 0;
+      debouncedRefresh();
+    });
+  });
+}
+
+// ── SQL builder ────────────────────────────────────────────────
+function buildWhere() {
+  const clauses = [];
+
+  // Construction type
+  if (state.ctFilter.size > 0) {
+    const vals = [...state.ctFilter].map(v => `'${v.replace(/'/g,"''")}'`).join(',');
+    clauses.push(`construction_type IN (${vals})`);
+  }
+
+  // Variant type
+  if (state.vtFilter.size > 0) {
+    const vals = [...state.vtFilter].map(v => `'${v.replace(/'/g,"''")}'`).join(',');
+    clauses.push(`variant_type IN (${vals})`);
+  }
+
+  // Numeric ranges (only filter if not at full extent)
+  for (const [key, col] of Object.entries(COL)) {
+    const r = state.ranges[key];
+    const lo = r.lo ?? r.min, hi = r.hi ?? r.max;
+    if (lo > r.min) clauses.push(`${col} >= ${lo}`);
+    if (hi < r.max) clauses.push(`${col} <= ${hi}`);
+  }
+
+  return clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
+}
+
+// ── Queries ────────────────────────────────────────────────────
+async function runStats(where) {
+  const rows = await q(`
+    SELECT
+      COUNT(*) as n,
+      ROUND(AVG(delta_dl),2) as dl_mu, ROUND(STDDEV(delta_dl),2) as dl_sd,
+      ROUND(AVG(delta_trigram),2) as tri_mu, ROUND(STDDEV(delta_trigram),2) as tri_sd,
+      ROUND(AVG(delta_adaptive),2) as adp_mu, ROUND(STDDEV(delta_adaptive),2) as adp_sd,
+      ROUND(AVG(delta_berkeley_pcfg_dsps),2) as pcfg_mu, ROUND(STDDEV(delta_berkeley_pcfg_dsps),2) as pcfg_sd,
+      SUM(CASE WHEN delta_is > 0 THEN 1 ELSE 0 END) as is_ok
+    FROM features ${where}
+  `);
+  const s = rows[0];
+  state.totalRows = Number(s.n);
+
+  document.getElementById('stat-n').textContent   = Number(s.n).toLocaleString();
+  document.getElementById('stat-pct').textContent = `${((s.n / state.totalAll) * 100).toFixed(1)}% of corpus`;
+  document.getElementById('stat-dl-mu').textContent  = s.dl_mu  ?? '—';
+  document.getElementById('stat-dl-sd').textContent  = s.dl_sd  ?? '—';
+  document.getElementById('stat-tri-mu').textContent = s.tri_mu ?? '—';
+  document.getElementById('stat-tri-sd').textContent = s.tri_sd ?? '—';
+  document.getElementById('stat-adp-mu').textContent = s.adp_mu ?? '—';
+  document.getElementById('stat-adp-sd').textContent = s.adp_sd ?? '—';
+  document.getElementById('stat-pcfg-mu').textContent= s.pcfg_mu?? '—';
+  document.getElementById('stat-pcfg-sd').textContent= s.pcfg_sd?? '—';
+  const isN = Number(s.is_ok), total = Number(s.n);
+  document.getElementById('stat-is-pct').textContent = total ? `${Math.round(isN/total*100)}%` : '—';
+  document.getElementById('stat-is-raw').textContent = total ? `${isN.toLocaleString()} / ${total.toLocaleString()}` : '';
+}
+
+async function runTable(where) {
+  const dir    = state.sortDir === 'asc' ? 'ASC' : 'DESC';
+  const offset = state.page * state.perPage;
+  const rows   = await q(`
+    SELECT reference, variant, construction_type, variant_type,
+           delta_dl, delta_trigram, delta_adaptive, delta_berkeley_pcfg_dsps, delta_is,
+           ROW_NUMBER() OVER (ORDER BY ${state.sortCol} ${dir}) as rn
+    FROM features ${where}
+    ORDER BY ${state.sortCol} ${dir} NULLS LAST
+    LIMIT ${state.perPage} OFFSET ${offset}
+  `);
+  renderTable(rows, offset);
+}
+
+async function refresh() {
+  const where = buildWhere();
+  await Promise.all([runStats(where), runTable(where)]);
+  renderPager();
+  renderFilterChips();
+  updateAllHistoHighlights();
+}
+
+function debouncedRefresh() {
+  clearTimeout(queryTimer);
+  queryTimer = setTimeout(refresh, 180);
+}
+
+// ── Render table ───────────────────────────────────────────────
+function dpill(val, dec) {
+  if (val == null) return '<span class="delta-pill same">—</span>';
+  const n = parseFloat(val);
+  const cls = n < -0.001 ? 'good' : n > 0.001 ? 'bad' : 'same';
+  const sign = n > 0 ? '+' : '';
+  return `<span class="delta-pill ${cls}">${sign}${n.toFixed(dec)}</span>`;
+}
+
+function renderTable(rows, offset) {
+  if (!rows.length) {
+    document.getElementById('tblBody').innerHTML =
+      `<tr><td colspan="10"><div class="empty"><div class="ico">∅</div>No rows match this filter.</div></td></tr>`;
+    document.getElementById('footInfo').innerHTML = 'No matching rows.';
+    return;
+  }
+  document.getElementById('tblBody').innerHTML = rows.map((r, i) => {
+    const isOk = parseFloat(r.delta_is) > 0;
+    return `<tr class="row" data-ref="${esc(r.reference)}">
+      <td class="id-cell">${offset + i + 1}</td>
+      <td class="dev txt-cell" title="${esc(r.reference)}">${esc(r.reference)}</td>
+      <td class="dev txt-cell" style="color:var(--mute)"><span class="arrow">→</span>${esc(r.variant)}</td>
+      <td class="center">${pillHtml(r.construction_type)}</td>
+      <td class="center">${vtPillHtml(r.variant_type)}</td>
+      <td class="num">${dpill(r.delta_dl, 0)}</td>
+      <td class="num">${dpill(r.delta_trigram, 2)}</td>
+      <td class="num">${dpill(r.delta_adaptive, 2)}</td>
+      <td class="num">${dpill(r.delta_berkeley_pcfg_dsps, 2)}</td>
+      <td class="is-cell ${isOk ? 'ok' : 'no'} center">${isOk ? '✓' : '✗'}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('tblBody').querySelectorAll('tr.row').forEach(tr => {
+    tr.addEventListener('click', () => {
+      const sentence = tr.dataset.ref;
+      window.location.href = `/?sentence=${encodeURIComponent(sentence)}`;
+    });
+  });
+
+  const total = state.totalRows;
+  const from  = offset + 1, to = Math.min(offset + rows.length, total);
+  document.getElementById('footInfo').innerHTML =
+    `Showing <b>${from}–${to}</b> of <b>${total.toLocaleString()}</b> matching pairs`;
+}
+
+// ── Render pager ───────────────────────────────────────────────
+function renderPager() {
+  const total = state.totalRows;
+  const pages = Math.ceil(total / state.perPage);
+  if (pages <= 1) { document.getElementById('pager').innerHTML = ''; return; }
+
+  const cur = state.page;
+  const btns = [];
+  const add = (label, pg, cls = '') =>
+    btns.push(`<button ${pg===null?'class="gap"':''} ${pg!==null?`data-pg="${pg}"`:''}
+      ${pg===cur?'class="on"':''} ${cls}>${label}</button>`);
+
+  add('‹', Math.max(0, cur - 1));
+  const window_ = 2;
+  for (let i = 0; i < pages; i++) {
+    if (i === 0 || i === pages-1 || Math.abs(i - cur) <= window_) add(i+1, i);
+    else if (Math.abs(i - cur) === window_+1) add('…', null);
+  }
+  add('›', Math.min(pages-1, cur + 1));
+
+  const pager = document.getElementById('pager');
+  pager.innerHTML = btns.join('');
+  pager.querySelectorAll('button[data-pg]').forEach(b => {
+    b.addEventListener('click', () => {
+      state.page = Number(b.dataset.pg);
+      refresh();
+    });
+  });
+}
+
+// ── Active filter chips ────────────────────────────────────────
+function renderFilterChips() {
+  const chips = [];
+  const allCt = new Set(document.querySelectorAll('#ctCheckboxes input'));
+  const ctAll = [...allCt].every(cb => cb.checked);
+  if (!ctAll && state.ctFilter.size) {
+    chips.push({ label: `ct ∈ {${[...state.ctFilter].join(', ')}}`, action: 'ct' });
+  }
+  const vtAll = [...document.querySelectorAll('#vtCheckboxes input')].every(cb => cb.checked);
+  if (!vtAll && state.vtFilter.size) {
+    chips.push({ label: `vt ∈ {${[...state.vtFilter].join(', ')}}`, action: 'vt' });
+  }
+  for (const [key, col] of Object.entries(COL)) {
+    const r = state.ranges[key];
+    const lo = r.lo ?? r.min, hi = r.hi ?? r.max;
+    const name = { dl:'Δdl', trigram:'Δtri', adaptive:'Δadapt', pcfg:'Δpcfg' }[key];
+    if (lo > r.min && hi < r.max) chips.push({ label: `${name} ∈ [${lo}, ${hi}]`, action: `range-${key}` });
+    else if (lo > r.min)          chips.push({ label: `${name} ≥ ${lo}`, action: `range-${key}` });
+    else if (hi < r.max)          chips.push({ label: `${name} ≤ ${hi}`, action: `range-${key}` });
+  }
+
+  const row = document.getElementById('filtersRow');
+  if (!chips.length) { row.innerHTML = ''; return; }
+  row.innerHTML = chips.map(c =>
+    `<span class="filter-chip">${esc(c.label)}<span class="x" data-action="${c.action}">✕</span></span>`
+  ).join('') + `<button class="clear-all" id="clearAllBtn">clear all</button>`;
+
+  row.querySelectorAll('.x').forEach(x => {
+    x.addEventListener('click', () => clearFilter(x.dataset.action));
+  });
+  const ca = row.querySelector('#clearAllBtn');
+  if (ca) ca.addEventListener('click', clearAllFilters);
+}
+
+function clearFilter(action) {
+  if (action === 'ct') {
+    document.querySelectorAll('#ctCheckboxes input').forEach(cb => {
+      cb.checked = true; cb.closest('.cb-row').classList.remove('dim');
+    });
+    state.ctFilter.clear();
+    document.querySelectorAll('#ctCheckboxes input').forEach(cb => state.ctFilter.add(cb.dataset.val));
+  } else if (action === 'vt') {
+    document.querySelectorAll('#vtCheckboxes input').forEach(cb => {
+      cb.checked = true; cb.closest('.cb-row').classList.remove('dim');
+    });
+    state.vtFilter.clear();
+    document.querySelectorAll('#vtCheckboxes input').forEach(cb => state.vtFilter.add(cb.dataset.val));
+  } else if (action.startsWith('range-')) {
+    const key = action.replace('range-', '');
+    const r = state.ranges[key];
+    r.lo = r.min; r.hi = r.max;
+    document.getElementById(`lo-${key}`).value = r.min;
+    document.getElementById(`hi-${key}`).value = r.max;
+    updateSel(key);
+    document.getElementById(`lbl-${key}`).textContent = 'any';
+  }
+  state.page = 0;
+  refresh();
+}
+
+function clearAllFilters() {
+  ['ct', 'vt', 'range-dl', 'range-trigram', 'range-adaptive', 'range-pcfg']
+    .forEach(a => clearFilter(a));
+}
+
+// ── Range slider logic ─────────────────────────────────────────
+function updateSel(key) {
+  const r  = state.ranges[key];
+  const lo = document.getElementById(`lo-${key}`);
+  const hi = document.getElementById(`hi-${key}`);
+  const sel = document.getElementById(`sel-${key}`);
+  const min = parseFloat(lo.min), max = parseFloat(lo.max);
+  const loV = parseFloat(lo.value), hiV = parseFloat(hi.value);
+  const leftPct  = (loV - min) / (max - min) * 100;
+  const rightPct = (hiV - min) / (max - min) * 100;
+  sel.style.left  = leftPct + '%';
+  sel.style.width = Math.max(0, rightPct - leftPct) + '%';
+}
+
+function initSlider(key) {
+  const lo = document.getElementById(`lo-${key}`);
+  const hi = document.getElementById(`hi-${key}`);
+  const lbl = document.getElementById(`lbl-${key}`);
+  const r = state.ranges[key];
+
+  function onInput() {
+    let loV = parseFloat(lo.value), hiV = parseFloat(hi.value);
+    if (loV > hiV) { lo.value = hiV; loV = hiV; }
+    if (hiV < loV) { hi.value = loV; hiV = loV; }
+    r.lo = loV; r.hi = hiV;
+    const atMin = Math.abs(loV - r.min) < r.step * 0.5;
+    const atMax = Math.abs(hiV - r.max) < r.step * 0.5;
+    lbl.textContent = (atMin && atMax) ? 'any'
+      : atMin ? `≤ ${hiV}` : atMax ? `≥ ${loV}` : `${loV} … ${hiV}`;
+    updateSel(key);
+    updateHistoHighlight(key);
+    state.page = 0;
+    debouncedRefresh();
+  }
+  lo.addEventListener('input', onInput);
+  hi.addEventListener('input', onInput);
+}
+
+function updateAllHistoHighlights() {
+  Object.keys(COL).forEach(k => updateHistoHighlight(k));
+}
+
+// ── Sort ───────────────────────────────────────────────────────
+function initSort() {
+  document.querySelectorAll('.tbl th[data-col]').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.col;
+      if (state.sortCol === col) {
+        state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.sortCol = col;
+        state.sortDir = 'asc';
+      }
+      state.page = 0;
+      document.querySelectorAll('.tbl th').forEach(t => t.classList.remove('sorted'));
+      th.classList.add('sorted');
+      th.textContent = th.textContent.replace(/ [↑↓]$/, '') + (state.sortDir === 'asc' ? ' ↑' : ' ↓');
+      refresh();
+    });
+  });
+  // Default sort indicator
+  const defTh = document.querySelector('.tbl th[data-col="delta_trigram"]');
+  if (defTh) { defTh.classList.add('sorted'); defTh.textContent += ' ↑'; }
+}
+
+// ── Export CSV ─────────────────────────────────────────────────
+async function exportCsv() {
+  const where = buildWhere();
+  const rows = await q(`
+    SELECT reference, variant, construction_type, variant_type,
+           delta_dl, delta_trigram, delta_adaptive, delta_berkeley_pcfg_dsps, delta_is
+    FROM features ${where}
+    ORDER BY ${state.sortCol} ${state.sortDir === 'asc' ? 'ASC' : 'DESC'} NULLS LAST
+  `);
+  const header = 'reference,variant,construction_type,variant_type,delta_dl,delta_trigram,delta_adaptive,delta_berkeley_pcfg_dsps,delta_is';
+  const csv = [header, ...rows.map(r =>
+    [r.reference, r.variant, r.construction_type, r.variant_type,
+     r.delta_dl, r.delta_trigram, r.delta_adaptive, r.delta_berkeley_pcfg_dsps, r.delta_is]
+      .map(v => `"${String(v ?? '').replace(/"/g,'""')}"`)
+      .join(',')
+  )].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'hindi_corpus_filtered.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── Helpers ────────────────────────────────────────────────────
+async function q(sql) {
+  const result = await conn.query(sql);
+  return result.toArray().map(r => {
+    const obj = r.toJSON();
+    for (const k of Object.keys(obj)) {
+      if (typeof obj[k] === 'bigint') obj[k] = Number(obj[k]);
+    }
+    return obj;
+  });
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function pillHtml(ct) {
+  const safe = esc(ct || 'other');
+  return `<span class="pill pill-${safe}">${safe}</span>`;
+}
+
+function vtPillHtml(vt) {
+  const safe = esc(vt || 'other');
+  return `<span class="pill pill-${safe}">${safe.replace('_variant','')}</span>`;
+}
+
+function setMsg(msg) { document.getElementById('loadMsg').textContent = msg; }
+function setProg(p)  { document.getElementById('loadProg').textContent = p; }
+
+// ── Wire UI ────────────────────────────────────────────────────
+function wireUI() {
+  // Per-page
+  document.getElementById('ppSeg').addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    document.querySelectorAll('#ppSeg button').forEach(b => b.classList.toggle('on', b === btn));
+    state.perPage = Number(btn.dataset.pp);
+    state.page = 0;
+    refresh();
+  });
+
+  // Clear section
+  document.querySelectorAll('[data-clear]').forEach(btn => {
+    btn.addEventListener('click', () => clearFilter(btn.dataset.clear));
+  });
+
+  // Export
+  document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+
+  // Range sliders
+  ['dl', 'trigram', 'adaptive', 'pcfg'].forEach(k => initSlider(k));
+
+  // Sort
+  initSort();
+}
+
+// ── Boot ───────────────────────────────────────────────────────
+wireUI();
+initDuckDB().catch(err => {
+  setMsg('Failed to load: ' + err.message);
+  document.getElementById('loadProg').textContent = 'Check the console for details.';
+  console.error(err);
+});
+</script>
+</body>
+</html>

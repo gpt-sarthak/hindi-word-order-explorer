@@ -9,4 +9,12 @@ models/
 *.conllu
 stanza_resources/
 choices/
+
+# Claude Code / MCP / local tooling — never commit
 CLAUDE.md
+.claude/
+.mcp.json
+.code-review-graph/
+
+# Local backups / scratch
+*.bak
